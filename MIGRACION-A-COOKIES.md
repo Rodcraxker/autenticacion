@@ -448,6 +448,8 @@ const handleLogout = async () => {
      - ✓ HttpOnly
      - ✓ SameSite: Strict
 
+
+
 ---
 
 ## Preguntas de Reflexión (EN SUS PROPIAS PALABRAS)
@@ -456,17 +458,60 @@ const handleLogout = async () => {
 
 1. **¿Qué vulnerabilidades de seguridad previenen las cookies HTTP-only que localStorage no puede prevenir? Crea una analogia de ejemplo para tu explicación**
 
+
+Previenen principalmente el robo de tokens mediante XSS (Cross-Site Scripting).
+
+Analogía: Imagina que el token es la llave de tu casa. Usar localStorage es como dejar la llave bajo el felpudo; cualquier script malicioso (un ladrón) puede encontrarla y llevársela. Usar una cookie HttpOnly es como dejar la llave en una caja fuerte empotrada que solo el banco (el navegador) puede usar para abrir la puerta, pero nadie puede sacarla de allí para copiarla.
+
+
+
+
 2. **¿Por qué es importante el atributo `sameSite: 'strict'` en las cookies?** Investiga: ¿Qué es un ataque CSRF (explica con una analogía) y cómo lo previene este atributo?
 
+
+
+Este atributo previene ataques CSRF (Falsificación de Petición en Sitios Cruzados).
+
+Analogía: Un ataque CSRF es como si un extraño te hiciera firmar un cheque sin que te dieras cuenta mientras navegas por otra web. El atributo strict le dice al servidor: "Solo acepta este cheque si el usuario está físicamente dentro de mi sucursal (mi sitio web)"; si la petición viene de un link externo, la cookie no se envía.
+
+
+
 3. **¿En qué escenarios NO sería recomendable usar cookies para autenticación, explica porque?**
+
+
+
+
+No se recomiendan cuando necesitas que el token sea compartido entre múltiples dominios diferentes de forma sencilla o en aplicaciones móviles nativas muy simples donde el manejo de cabeceras Authorization es el estándar y las cookies pueden dar problemas de compatibilidad.
+
+
 
 ### Técnicas:
 
 4. **¿Qué pasaría si olvidas agregar `credentials: 'include'` en las peticiones fetch del frontend?** Experimenta: Elimina temporalmente esta línea y describe el comportamiento observado.
 
+
+El navegador no enviaría la cookie al servidor en las peticiones de fetch.
+
+Comportamiento: Aunque el usuario esté logueado y la cookie exista, el servidor respondería con un error 401 Unauthorized porque no recibe ninguna credencial.
+
+
+
 5. **¿Por qué necesitamos configurar CORS con `credentials: true` en el backend?** Investiga: ¿Qué política de seguridad del navegador está en juego aquí?
 
+
+
+Es necesario por las políticas de seguridad CORS. Por defecto, los navegadores bloquean el intercambio de credenciales entre diferentes orígenes (como el puerto 5173 y el 3000). Esta configuración le da permiso explícito al navegador para permitir ese flujo de datos privados.
+
+
+
+
 6. **¿Cómo afecta el uso de cookies a la arquitectura si decides separar frontend y backend en dominios diferentes?** Investiga sobre cookies de terceros y las restricciones del navegador.
+
+
+Si el frontend está en cliente.com y el backend en api.com, las cookies se consideran "Third-party cookies" (cookies de terceros). Los navegadores modernos (como Chrome o Safari) las bloquean por defecto para proteger la privacidad.
+
+Restricciones: Para que funcionen, debes usar sameSite: 'none' y secure: true. Esto obliga a que el sitio tenga HTTPS. Además, muchos navegadores están eliminando el soporte para estas cookies totalmente, por lo que la tendencia es usar subdominios (ej. api.misitio.com) para que sean consideradas del mismo sitio.
+
 
 ### Casos Prácticos:
 
@@ -474,9 +519,24 @@ const handleLogout = async () => {
    - ¿Cómo modificarías `maxAge` de la cookie?
    - ¿Qué consideraciones de seguridad debes tener?
 
+
+   maxAge: Modificaría el maxAge para que sea mucho más largo, por ejemplo, 30 días (30 * 24 * 60 * 60 * 1000).
+
+Seguridad: No usaría el token de acceso de larga duración para acciones críticas (como cambiar la contraseña). Implementaría "Refresh Tokens" para que la sesión sea persistente pero segura.
+
+
+
+
 8. **Maneja la expiración del token de forma elegante:**
    - ¿Cómo manejarías a nivel de UX (experiencia de usuario) la expiración del token?
    - ¿Cómo redirigirías al login sin perder el contexto de lo que estaba haciendo?
+
+
+UX: Mostraría un mensaje tipo "Tu sesión está por expirar" con un botón para renovarla. Si expira, usaría un interceptor en el frontend que detecte el error 401.
+
+Redirección: Antes de redirigir a /login, guardaría la URL actual en un parámetro (ej: /login?redirect=/dashboard). Así, al loguearse de nuevo, el sistema sabe exactamente a dónde volver.
+
+
 
 ### Debugging:
 
@@ -484,8 +544,24 @@ const handleLogout = async () => {
     - ¿Qué podría estar causándolo en el contexto de cookies?
     - ¿En qué orden deben ejecutarse `res.cookie()` y `res.json()`?
 
+
+
+Causa: Intentar enviar una cookie (res.cookie) después de haber enviado ya la respuesta JSON (res.json).
+
+Orden: Siempre se debe ejecutar res.cookie() antes de res.json(). Una vez que se envía el cuerpo de la respuesta, las cabeceras (donde van las cookies) ya no se pueden modificar.
+
+
 10. **Las cookies no se están guardando en el navegador:**
     - Lista 3 posibles causas y cómo verificarias cada una (algunas causas podrían tener mas de una solución)
+
+
+
+Falta credentials: 'include' en el fetch: Verificar en la pestaña Network si la petición lleva la cabecera Cookie.
+
+Secure: true en HTTP: Si la cookie tiene el flag secure, pero estás en http://localhost, el navegador la rechazará. Verificar que esté en false para desarrollo.
+
+Dominio o puerto incorrecto: Si el CORS no permite el origen exacto o no tiene credentials: true en el backend, el navegador bloquea la cookie por seguridad.
+
 
 ### Arquitectura:
 
@@ -493,9 +569,29 @@ const handleLogout = async () => {
     - Crea una tabla con al menos 5 criterios de comparación
     - ¿Describe un caso específico en el que usarías cada uno respectivamente y porque?
 
+
+Criterio,       localStorage,                       Cookies (HttpOnly)
+Seguridad       XSS,Vulnerable (JS puede leerlo),   Protegido (JS no tiene acceso)
+Seguridad       CSRF,Inmune,                        Requiere SameSite
+Manejo,         Manual (hay que programarlo),       Automático por el navegador
+Tamaño,         Hasta 5MB,                          Hasta 4KB
+Persistencia,   Permanente hasta borrar,            Configurable con expiración
+
+
+Caso localStorage: Para guardar preferencias de usuario (modo oscuro, idioma) que no sean sensibles.
+
+Caso Cookies: Siempre para tokens de sesión y datos de autenticación sensibles.
+
+
 12. **Diseña una estrategia de migración (en algún ámbito, stack tecnológico, infraestructura, dominio, etc) para una aplicación en producción:**
     - ¿Cómo harías la transición sin afectar a usuarios activos? Describe con un ejemplo práctico en el ámbito seleccionado
     - ¿Qué pasos de rollback implementarías?
+
+
+Transición: Implementar un sistema "dual" temporalmente. El backend acepta tanto el token en el Header (localStorage) como en la Cookie. Poco a poco, el frontend empieza a priorizar la cookie.
+
+Rollback: Si algo falla, el backend sigue teniendo la capacidad de leer el Header de autorización viejo para que los usuarios no pierdan la sesión mientras arreglas el bug.
+
 
 ---
 

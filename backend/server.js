@@ -1,16 +1,25 @@
 const express = require('express');
 const cors = require('cors');
+const cookieParser = require('cookie-parser'); // 1. IMPORTAR COOKIE-PARSER
 require('dotenv').config();
 
 const authRoutes = require('./routes/auth');
 
 const app = express();
 
-// Middlewares
-app.use(cors());
+// --- MIDDLEWARES ---
+
+// 2. CONFIGURAR CORS PARA CREDENCIALES
+// Es vital para que macOS/Navegador permita guardar la cookie del backend
+app.use(cors({
+  origin: 'http://localhost:5173', // O la URL donde corra tu frontend (Vite suele ser 5173)
+  credentials: true
+}));
+
+app.use(cookieParser()); // 3. ACTIVAR EL MIDDLEWARE DE COOKIES
 app.use(express.json());
 
-// Rutas
+// --- RUTAS ---
 app.use('/api/auth', authRoutes);
 
 // Ruta protegida de ejemplo
@@ -22,13 +31,13 @@ app.get('/api/protected', authenticateToken, (req, res) => {
   });
 });
 
-// Middleware de autenticación
+// 4. ACTUALIZAR MIDDLEWARE DE AUTENTICACIÓN PARA COOKIES
 function authenticateToken(req, res, next) {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
+  // Ahora extraemos el token de las cookies
+  const token = req.cookies.token;
 
   if (!token) {
-    return res.status(401).json({ error: 'Token no proporcionado' });
+    return res.status(401).json({ error: 'Token no proporcionado o sesión expirada' });
   }
 
   const jwt = require('jsonwebtoken');
@@ -44,12 +53,12 @@ function authenticateToken(req, res, next) {
 // Ruta de bienvenida
 app.get('/', (req, res) => {
   res.json({ 
-    message: '🔐 API de Autenticación',
+    message: '🔐 API de Autenticación con Cookies',
     endpoints: {
       register: 'POST /api/auth/register',
       login: 'POST /api/auth/login',
-      profile: 'GET /api/auth/me (requiere token)',
-      protected: 'GET /api/protected (requiere token)'
+      profile: 'GET /api/auth/me (usando cookies)',
+      protected: 'GET /api/protected (usando cookies)'
     }
   });
 });
@@ -57,5 +66,4 @@ app.get('/', (req, res) => {
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`🚀 Servidor ejecutándose en http://localhost:${PORT}`);
-  console.log(`📚 Documentación: http://localhost:${PORT}`);
 });

@@ -7,11 +7,23 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Verificar si hay un usuario en localStorage al cargar
+  // MIGRACIÓN: Verificar la sesión con el servidor al cargar la app
   useEffect(() => {
-    const currentUser = authService.getCurrentUser();
-    setUser(currentUser);
-    setLoading(false);
+    const checkAuth = async () => {
+      try {
+        // Intentamos obtener el perfil desde el servidor usando la cookie
+        const userData = await authService.getProfile();
+        setUser(userData);
+      } catch (error) {
+        // Si falla (ej. cookie expirada), limpiamos el usuario
+        setUser(null);
+        localStorage.removeItem('user');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    checkAuth();
   }, []);
 
   // Función de login
@@ -37,8 +49,8 @@ export const AuthProvider = ({ children }) => {
   };
 
   // Función de logout
-  const logout = () => {
-    authService.logout();
+  const logout = async () => {
+    await authService.logout(); // Llamamos a la versión async que limpia la cookie
     setUser(null);
   };
 
@@ -63,7 +75,6 @@ export const AuthProvider = ({ children }) => {
   );
 };
 
-// Hook personalizado para usar el contexto
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) {
